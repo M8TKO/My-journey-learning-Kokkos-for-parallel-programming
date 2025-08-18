@@ -4,10 +4,12 @@ set -euo pipefail
 # Usage:
 #   ./rebuild.sh <target> [-- <program-args...>] [extra -D cmake flags...]
 #   ./rebuild.sh -c <target> ...
+#   ./rebuild.sh all -- 10000000 7   # run all variants (OpenMP, CUDA, Kokkos-OpenMP, Kokkos-CUDA)
 
 if [ $# -lt 1 ]; then
   echo "Usage: ./rebuild.sh <target> [-- <program-args...>] [extra -D flags...]"
   sed -n 's/^[[:space:]]*add_executable(\([^[:space:]]\+\).*/\1/p' CMakeLists.txt | sort -u || true
+  echo "Special target: all (runs OpenMP, CUDA, Kokkos-OpenMP, Kokkos-CUDA)"
   exit 1
 fi
 
@@ -27,25 +29,45 @@ for a in "$@"; do
   if [ $SEP_SEEN -eq 0 ]; then CMAKE_FLAGS+=("$a"); else PROG_ARGS+=("$a"); fi
 done
 
-CLANGPP="/opt/homebrew/opt/llvm/bin/clang++"
+# Where to build
+BUILD_DIR=build
 
-[ $CLEAN -eq 1 ] && rm -rf build
-cmake -S . -B build -G Ninja \
-  -DCMAKE_CXX_COMPILER="$CLANGPP" \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DKokkos_ENABLE_OPENMP=ON \
-  -DKokkos_ENABLE_SERIAL=ON \
-  ${#CMAKE_FLAGS[@]:+${CMAKE_FLAGS[@]}}
+# -------------------------------------------------
+# Function: build & run with cmake backend options
+# -------------------------------------------------
+build_and_run() {
+  local label="$1"; shift
+  local compiler="$1"; shift
+  local flags=("$@")
 
-cmake --build build -j -- --quiet
+  echo "========== $label =========="
+  rm -rf "$BUILD_DIR"
+  cmake -S . -B "$BUILD_DIR" -G Ninja \
+    -DCMAKE_CXX_COMPILER="$compiler" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CUDA_FLAGS="--allow-unsupported-compiler -w" \
+    "${flags[@]}" \
+    "${CMAKE_FLAGS[@]}" >/dev/null
+  cmake --build "$BUILD_DIR" -j >/dev/null
+  "$BUILD_DIR/$TARGET" "${PROG_ARGS[@]}"
+  echo
+}
 
-if [ -x "./build/$TARGET" ]; then
-  if [ ${#PROG_ARGS[@]} -gt 0 ]; then
-    ./build/"$TARGET" "${PROG_ARGS[@]}"
-  else
-    ./build/"$TARGET"
-  fi
-else
-  echo "❌ Target '$TARGET' not found. Check CMake target names."
-  exit 1
+# -------------------------------------------------
+# Special case: run all
+# -------------------------------------------------
+if [ "$TARGET" = "all" ]; then
+  # Ensure all executables are built
+  cmake --build build -j --target measuringTime_openmp measuringTime_cuda measuringTime_kokkos 
+
+  echo "========== OpenMP =========="
+  ./build/measuringTime_openmp "${PROG_ARGS[@]}"
+
+  echo "========== CUDA =========="
+  ./build/measuringTime_cuda "${PROG_ARGS[@]}"
+
+  echo "========== Kokkos =========="
+  ./build/measuringTime_kokkos "${PROG_ARGS[@]}"
+
+  exit 0
 fi

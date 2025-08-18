@@ -1,24 +1,22 @@
 cmake_minimum_required(VERSION 3.24)
-project(LearningKokkos LANGUAGES CXX)
+project(LearningKokkos LANGUAGES CXX CUDA)  # <-- add CUDA here
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-cmake_policy(SET CMP0077 NEW)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(CPM_DOWNLOAD_LOCATION "${CMAKE_BINARY_DIR}/cmake/CPM.cmake")
-if(NOT EXISTS "${CPM_DOWNLOAD_LOCATION}")
-  file(DOWNLOAD
-    "https://github.com/cpm-cmake/CPM.cmake/releases/latest/download/CPM.cmake"
-    "${CPM_DOWNLOAD_LOCATION}"
-    TLS_VERIFY ON
-  )
-endif()
-include("${CPM_DOWNLOAD_LOCATION}")
+# Tell CMake where to find the installed Kokkos
+set(CMAKE_PREFIX_PATH "$ENV{HOME}/kokkos-install" ${CMAKE_PREFIX_PATH})
 
-CPMAddPackage("gh:kokkos/kokkos#4.4.00")
+find_package(Kokkos REQUIRED)
 
 add_executable(fold_expression src/fold_expression.cpp)
-add_executable(measuringTimeWithKokkos src/measuringTimeWithKokkos.cpp)
 
-target_link_libraries(measuringTimeWithKokkos PRIVATE Kokkos::kokkos)
+add_executable(measuringTime_openmp src/measuringTime_openmp.cpp)
+
+add_executable(measuringTime_cuda src/measuringTime_cuda.cu)
+set_target_properties(measuringTime_cuda PROPERTIES
+    CUDA_SEPARABLE_COMPILATION ON
+)
+
+add_executable(measuringTime_kokkos src/measuringTime_kokkos.cpp)
+target_link_libraries(measuringTime_kokkos PRIVATE Kokkos::kokkos)
