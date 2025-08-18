@@ -17,6 +17,7 @@ static double checksum(const std::vector<double>& v) {
 }
 
 int main(int argc, char** argv) {
+
     const std::size_t N = (argc > 1 ? std::stoull(argv[1]) : 50'000'000ULL);
     const int R = (argc > 2 ? std::stoi(argv[2]) : 5);
     const double a = 2.0;
@@ -35,9 +36,12 @@ int main(int argc, char** argv) {
             std::cout << "DefaultExecutionSpace = "
                       << Kokkos::DefaultExecutionSpace::name() << "\n";
 
+            // double* = dynamically allocate memory for doubles
+            // "x" and "y" could be anyhting, used for debugging
+            // 
             Kokkos::View<double*> x("x", N);
             Kokkos::View<double*> y("y", N);
-
+            
             Kokkos::parallel_for("init", N, KOKKOS_LAMBDA(std::size_t i){
                 x(i) = 1.0;
                 y(i) = 0.0;
